@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>K-Path v2.56</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@600;800&family=Black+Han+Sans&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+    <style>
+        :root {
+            --blue: #0081C8; --red: #EE334E; --purple: #9A66E4; --yellow: #FCB131;
+            --black: #081C15; --white: #FFFFFF; --green: #1B4332;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { margin: 0; padding: 0; width: 100%; height: 100dvh; background: var(--black); font-family: 'Pretendard', sans-serif; overflow: hidden; }
+
+        .app-container { width: 100%; height: 100dvh; display: flex; flex-direction: column; position: relative; }
+        .page { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; background: var(--black); z-index: 10; }
+        .page.active { display: flex; z-index: 20; }
+
+        .header-bar { height: 60px; width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 1000; background: rgba(8, 28, 21, 0.8); backdrop-filter: blur(10px); color: white; flex-shrink: 0; }
+        .header-title { font-family: 'Black Han Sans', sans-serif; font-size: 1.5rem; color: var(--yellow); }
+        .header-right { display: flex; gap: 20px; align-items: center; }
+        .h-icon { font-size: 1.5rem; cursor: pointer; }
+
+        /* 홈 화면 */
+        #homePage { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; height: 100%; position: relative; }
+        .oly-item { display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: pointer; height: 100%; }
+        .oi-1 { background: var(--blue); } .oi-2 { background: var(--red); } .oi-3 { background: var(--purple); } .oi-4 { background: var(--yellow); }
+        .oi-emoji { font-size: 5rem; margin-bottom: 8px; }
+        .oi-label { font-size: 1.5rem; font-weight: 800; color: white; }
+
+        .central-stats { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 170px; height: 170px; background: var(--green); border: 5px solid var(--white); border-radius: 50%; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 50; box-shadow: 0 0 30px rgba(0,0,0,0.8); pointer-events: none; }
+
+        /* 지도 및 투명 기록 Bar */
+        #mapPage { height: 100%; display: flex; flex-direction: column; }
+        #mapView { flex-grow: 1; width: 100%; position: relative; }
+        #mainMap { width: 100%; height: 100%; position: absolute; }
+
+        .map-stats { 
+            position: absolute; top: 15px; left: 0; right: 0; z-index: 1000; 
+            background: transparent; /* 배경 투명 처리 */
+            padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); 
+            text-shadow: 1px 1px 4px rgba(0,0,0,0.8); /* 가독성을 위한 그림자 */
+            color: white; 
+        }
+        .stat-v { font-weight: 800; font-size: 1.2rem; color: var(--yellow); }
+
+        /* 지도 타입 선택 탭 */
+        .map-type-tabs {
+            position: absolute; top: 75px; right: 15px; z-index: 1000;
+            display: flex; background: rgba(255,255,255,0.9); border-radius: 10px; padding: 3px; box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        .m-tab { padding: 6px 12px; font-size: 0.8rem; font-weight: 800; border-radius: 7px; cursor: pointer; color: #555; }
+        .m-tab.active { background: var(--blue); color: white; }
+
+        .map-controls { background: white; padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); z-index: 1001; flex-shrink: 0; }
+        .btn-main { width: 100%; padding: 18px; border-radius: 15px; border: none; font-size: 1.4rem; font-weight: 800; color: white; background: var(--blue); }
+        .btn-icon-group { display: none; justify-content: center; gap: 30px; }
+        .icon-btn { width: 65px; height: 65px; border-radius: 50%; border: none; font-size: 1.7rem; color: white; display: flex; justify-content: center; align-items: center; }
+
+        /* 모달 및 리스트 스타일 */
+        .modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:3000; align-items:center; justify-content:center; }
+        .modal-content { background:white; padding:25px; border-radius:25px; width:92%; max-height: 80vh; overflow-y: auto; }
+        .history-item { border-bottom: 1px solid #eee; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; }
+        .history-date { font-size: 0.85rem; color: #666; font-weight: 800; }
+        .history-info { font-size: 0.95rem; font-weight: 800; color: var(--green); }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div id="homePage" class="page active">
+        <div class="header-bar" style="position:absolute; background:transparent;">
+            <div class="header-title">K-Path</div>
+            <div class="header-right">
+                <div class="h-icon" onclick="UI.openHistory()">📜</div>
+                <div class="h-icon" onclick="UI.openSet()">⚙️</div>
+            </div>
+        </div>
+        <div class="oly-item oi-1" onclick="UI.goMap('걷기')"><div class="oi-emoji">🚶‍♂️</div><div class="oi-label">걷기</div></div>
+        <div class="oly-item oi-2" onclick="UI.goMap('등산')"><div class="oi-emoji">🏔️</div><div class="oi-label">등산</div></div>
+        <div class="oly-item oi-3" onclick="UI.goMap('자전거')"><div class="oi-emoji">🚴</div><div class="oi-label">자전거</div></div>
+        <div class="oly-item oi-4" onclick="UI.goMap('달리기')"><div class="oi-emoji">🏃‍♂️</div><div class="oi-label">달리기</div></div>
+        <div class="central-stats">
+            <div id="hW" class="cs-weather">🌡️ --°</div>
+            <div id="hD" style="font-size:1.8rem; font-weight:800; color:white;">0.0km</div>
+            <div id="hC" style="font-size:0.8rem; color:#ccc;">활동 0회</div>
+        </div>
+    </div>
+
+    <div id="mapPage" class="page">
+        <div class="header-bar">
+            <div id="mapTitle" class="header-title">K-Path</div>
+            <div onclick="location.reload()" style="font-size:1.6rem;">🏠</div>
+        </div>
+        <div id="mapView">
+            <div id="mainMap"></div>
+            <div class="map-stats">
+                <div style="text-align:center;"><div style="font-size:0.7rem;">거리</div><div id="sD" class="stat-v">0.00</div></div>
+                <div style="text-align:center;"><div style="font-size:0.7rem;">시간</div><div id="sT" class="stat-v">00:00</div></div>
+                <div style="text-align:center;"><div style="font-size:0.7rem;">고도</div><div id="sA" class="stat-v">0m</div></div>
+                <div style="text-align:center;"><div style="font-size:0.7rem;">속도</div><div id="sS" class="stat-v">0.0</div></div>
+            </div>
+            <div class="map-type-tabs">
+                <div id="tabOsm" class="m-tab active" onclick="M.setType('osm')">일반</div>
+                <div id="tabSat" class="m-tab" onclick="M.setType('sat')">위성</div>
+            </div>
+            <div onclick="M.center()" style="position:absolute; bottom:15px; right:15px; width:50px; height:50px; background:white; border-radius:50%; display:flex; justify-content:center; align-items:center; font-size:1.5rem; z-index:1000; box-shadow:0 2px 8px rgba(0,0,0,0.3);">🎯</div>
+        </div>
+        <div class="map-controls">
+            <button id="stBtn" class="btn-main" onclick="T.start()">운동 시작</button>
+            <div id="activeBtns" class="btn-icon-group">
+                <button id="paBtn" class="icon-btn" style="background:var(--yellow);" onclick="T.pause()">⏸️</button>
+                <button id="reBtn" class="icon-btn" style="display:none; background:var(--blue);" onclick="T.resume()">▶️</button>
+                <button class="icon-btn" style="background:var(--red);" onclick="T.stop()">⏹️</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="historyModal" class="modal">
+    <div class="modal-content">
+        <h3 style="margin-top:0; color:var(--green);">📜 운동 기록 목록</h3>
+        <div id="historyList"></div>
+        <button onclick="document.getElementById('historyModal').style.display='none'" style="width:100%; padding:15px; background:#eee; border:none; border-radius:12px; margin-top:20px; font-weight:bold;">닫기</button>
+    </div>
+</div>
+
+<div id="setModal" class="modal">
+    <div class="modal-content">
+        <h3>⚙️ 사용자 설정</h3>
+        <input type="text" id="uID" placeholder="ID" style="width:100%; padding:10px; margin-bottom:10px;">
+        <input type="text" id="uN" placeholder="이름" style="width:100%; padding:10px; margin-bottom:10px;">
+        <button onclick="UI.saveSet()" style="width:100%; padding:15px; background:var(--green); color:white; border:none; border-radius:12px; font-weight:bold;">저장</button>
+    </div>
+</div>
+
+<script>
+const UI = {
+    init() {
+        const records = JSON.parse(localStorage.getItem('k_records') || "[]");
+        const totalDist = records.reduce((acc, cur) => acc + parseFloat(cur.dist), 0).toFixed(1);
+        document.getElementById('hD').innerText = totalDist + "km";
+        document.getElementById('hC').innerText = `활동 ${records.length}회`;
+        
+        navigator.geolocation.getCurrentPosition(async p => {
+            try {
+                const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&current=temperature_2m&timezone=auto`);
+                const d = await r.json();
+                document.getElementById('hW').innerText = `🌡️ ${Math.round(d.current.temperature_2m)}°`;
+            } catch(e) {}
+        });
+    },
+    goMap(type) {
+        document.getElementById('mapTitle').innerText = type;
+        document.getElementById('homePage').classList.remove('active');
+        document.getElementById('mapPage').classList.add('active');
+        setTimeout(() => { M.init(); M.center(); }, 150);
+    },
+    openHistory() {
+        const records = JSON.parse(localStorage.getItem('k_records') || "[]").reverse();
+        let html = records.length ? "" : "<p style='text-align:center; color:#999;'>기록이 없습니다.</p>";
+        records.forEach(r => {
+            html += `<div class="history-item">
+                <div class="history-date">${r.date}<br><span style="font-weight:400; font-size:0.75rem;">${r.type}</span></div>
+                <div class="history-info">${r.dist}km / ${r.time}</div>
+            </div>`;
+        });
+        document.getElementById('historyList').innerHTML = html;
+        document.getElementById('historyModal').style.display = 'flex';
+    },
+    openSet() { document.getElementById('setModal').style.display = 'flex'; },
+    saveSet() {
+        localStorage.setItem('kn', document.getElementById('uN').value);
+        document.getElementById('setModal').style.display = 'none';
+    }
+};
+
+const M = {
+    m: null, l: null, mk: null, layers: {},
+    init() {
+        if(this.m) return;
+        this.m = L.map('mainMap', { zoomControl: false, attributionControl: false }).setView([37.56, 126.97], 15);
+        this.layers.osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(this.m);
+        this.layers.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}');
+        this.l = L.polyline([], { color: '#EE334E', weight: 6 }).addTo(this.m);
+        this.mk = L.circleMarker([0,0], { radius: 8, color: 'white', fillColor: '#0081C8', fillOpacity: 1, weight: 3 }).addTo(this.m);
+        setTimeout(() => this.m.invalidateSize(), 300);
+    },
+    setType(type) {
+        if(type === 'osm') {
+            this.m.removeLayer(this.layers.sat); this.layers.osm.addTo(this.m);
+            document.getElementById('tabOsm').classList.add('active');
+            document.getElementById('tabSat').classList.remove('active');
+        } else {
+            this.m.removeLayer(this.layers.osm); this.layers.sat.addTo(this.m);
+            document.getElementById('tabSat').classList.add('active');
+            document.getElementById('tabOsm').classList.remove('active');
+        }
+    },
+    center() {
+        navigator.geolocation.getCurrentPosition(p => {
+            const ll = [p.coords.latitude, p.coords.longitude];
+            this.m.setView(ll, 16);
+            this.mk.setLatLng(ll);
+        });
+    }
+};
+
+const T = {
+    isP: false, pts: [], wId: null, sT: null, timer: null, dist: 0,
+    start() {
+        document.getElementById('stBtn').style.display = 'none';
+        document.getElementById('activeBtns').style.display = 'flex';
+        this.sT = new Date(); this.pts = []; this.dist = 0;
+        this.wId = navigator.geolocation.watchPosition(p => {
+            if(this.isP) return;
+            const pt = { lat: p.coords.latitude, lng: p.coords.longitude, alt: Math.round(p.coords.altitude || 0), time: new Date().toISOString() };
+            if(this.pts.length > 0) {
+                const prev = this.pts[this.pts.length-1];
+                const d = M.m.distance([prev.lat, prev.lng], [pt.lat, pt.lng]);
+                if(d > 2) this.dist += d;
+            }
+            this.pts.push(pt);
+            M.l.addLatLng([pt.lat, pt.lng]);
+            M.mk.setLatLng([pt.lat, pt.lng]);
+            document.getElementById('sD').innerText = (this.dist/1000).toFixed(2);
+            document.getElementById('sA').innerText = pt.alt + "m";
+        }, null, { enableHighAccuracy: true });
+        this.timer = setInterval(() => {
+            if(this.isP) return;
+            const sec = Math.floor((new Date() - this.sT) / 1000);
+            const timeStr = Math.floor(sec/60).toString().padStart(2,'0') + ":" + (sec%60).toString().padStart(2,'0');
+            document.getElementById('sT').innerText = timeStr;
+            if(sec > 0) document.getElementById('sS').innerText = ((this.dist/1000)/(sec/3600)).toFixed(1);
+        }, 1000);
+    },
+    pause() { this.isP = true; document.getElementById('paBtn').style.display = 'none'; document.getElementById('reBtn').style.display = 'flex'; },
+    resume() { this.isP = false; document.getElementById('reBtn').style.display = 'none'; document.getElementById('paBtn').style.display = 'flex'; },
+    stop() {
+        clearInterval(this.timer); navigator.geolocation.clearWatch(this.wId);
+        const timeStr = document.getElementById('sT').innerText;
+        const distStr = document.getElementById('sD').innerText;
+        const type = document.getElementById('mapTitle').innerText;
+        const dateStr = new Date().toLocaleDateString('ko-KR', {month:'short', day:'numeric', hour:'numeric', minute:'numeric'});
+        
+        // 개별 기록 저장 로직
+        const records = JSON.parse(localStorage.getItem('k_records') || "[]");
+        records.push({ date: dateStr, type: type, dist: distStr, time: timeStr });
+        localStorage.setItem('k_records', JSON.stringify(records));
+        
+        alert(`운동 종료! 기록되었습니다.\n거리: ${distStr}km\n시간: ${timeStr}`);
+        location.reload();
+    }
+};
+
+window.onload = () => UI.init();
+</script>
+</body>
+</html>
